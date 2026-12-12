@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>细雨特效 · 浏览器演示</title>
+<style>
+  :root{ --ink:#eaf4ff; --dim:#9db6cc; --line:rgba(150,205,255,.18); --card:rgba(10,20,30,.60); --accent:#5fc4ff; }
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; margin:0; }
+  body{
+    background:#05101a; color:var(--ink); overflow:hidden;
+    font:14px/1.5 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  #stage{ position:fixed; inset:0; display:block; }
+  #glass{
+    position:fixed; inset:0; pointer-events:none;
+    background:
+      linear-gradient(115deg, rgba(255,255,255,.05) 0%, rgba(255,255,255,0) 32%, rgba(255,255,255,.035) 58%, rgba(255,255,255,0) 74%),
+      radial-gradient(120% 80% at 50% -10%, rgba(120,190,255,.10), rgba(0,0,0,0) 60%);
+    mix-blend-mode:screen;
+  }
+  #panel{
+    position:fixed; top:18px; right:18px; width:286px; padding:16px 16px 12px;
+    background:var(--card); border:1px solid var(--line); border-radius:16px;
+    backdrop-filter:blur(14px) saturate(140%); -webkit-backdrop-filter:blur(14px) saturate(140%);
+    box-shadow:0 18px 60px rgba(0,0,0,.55); transition:transform .3s ease, opacity .3s ease;
+  }
+  #panel.hidden{ transform:translateX(calc(100% + 26px)); opacity:0; }
+  h1{ font-size:16px; margin:0 0 2px; letter-spacing:.4px; font-weight:600; }
+  .sub{ color:var(--dim); font-size:12px; margin-bottom:12px; }
+  .row{ display:grid; grid-template-columns:1fr auto; align-items:center; gap:6px 8px; margin:9px 0; }
+  .row label{ font-size:12px; color:var(--dim); }
+  .row output{ font-variant-numeric:tabular-nums; font-size:12px; color:var(--accent); }
+  input[type=range]{ grid-column:1 / -1; -webkit-appearance:none; height:4px; border-radius:2px;
+    background:linear-gradient(90deg,#5fc4ff33,#5fc4ff11); outline:none; }
+  input[type=range]::-webkit-slider-thumb{ -webkit-appearance:none; width:14px; height:14px; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#d6f1ff,#3aa8e8 70%); box-shadow:0 0 0 3px rgba(90,190,255,.16); cursor:pointer; }
+  .toggles{ display:flex; gap:8px; margin-top:12px; }
+  .chip{ flex:1; padding:7px 0; text-align:center; font-size:12px; color:var(--dim); cursor:pointer;
+    border:1px solid var(--line); border-radius:10px; user-select:none; transition:.2s; }
+  .chip[aria-pressed=true]{ color:#04121c; background:linear-gradient(180deg,#a8e1ff,#3aa8e8); border-color:transparent; }
+  #hint{ position:fixed; left:20px; bottom:16px; color:rgba(234,244,255,.38); font-size:12px; letter-spacing:.3px; }
+  #toggle{ position:fixed; top:18px; right:18px; z-index:2; width:38px; height:38px; border-radius:12px;
+    display:none; place-items:center; background:var(--card); border:1px solid var(--line); color:var(--ink); cursor:pointer; }
+  @media (max-width:640px){
+    #panel{ top:auto; bottom:14px; left:14px; right:14px; width:auto; }
+    #toggle{ display:grid; }
+    #hint{ display:none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="glass"></div>
+<button id="toggle" aria-label="设置">☰</button>
+<aside id="panel">
+  <h1>细雨特效</h1>
+  <div class="sub">浏览器演示版 · 桌面版为原生 GPU 分层窗口</div>
+  <div class="row"><label for="dens">雨丝数量</label><output id="densO"></output>
+    <input id="dens" type="range" min="200" max="2200" step="100"></div>
+  <div class="row"><label for="spd">下落速度</label><output id="spdO"></output>
+    <input id="spd" type="range" min="1" max="5" step="1"></div>
+  <div class="row"><label for="len">雨丝长度</label><output id="lenO"></output>
+    <input id="len" type="range" min="1" max="6" step="1"></div>
+  <div class="row"><label for="wind">风力</label><output id="windO"></output>
+    <input id="wind" type="range" min="0" max="100" step="2"></div>
+  <div class="row"><label for="flow">玻璃水流</label><output id="flowO"></output>
+    <input id="flow" type="range" min="0" max="100" step="2"></div>
+  <div class="row"><label for="puddle">地面积水</label><output id="puddleO"></output>
+    <input id="puddle" type="range" min="0" max="100" step="2"></div>
+  <div class="toggles">
+    <div class="chip" id="ripple" aria-pressed="true">水面涟漪</div>
+    <div class="chip" id="bolt" aria-pressed="true">闪电</div>
+    <div class="chip" id="wake" aria-pressed="true">鼠标搅水</div>
+  </div>
+</aside>
+<div id="hint">移动鼠标搅动积水 · 按 H 或点击 ☰ 收起面板</div>
+<script>
+(function(){
+  'use strict';
+  const cv = document.getElementById('stage');
+  const ctx = cv.getContext('2d');
+  const DPR = Math.min(2, window.devicePixelRatio || 1);
+  let W = 0, H = 0;
+
+  const P = { density: 900, speed: 3, len: 3, wind: 32, flow: 62, puddle: 48,
+              ripple: true, bolt: true, wake: true };
+
+  const drops = [];      // falling streaks
+  const beads = [];      // water on glass
+  const rings = [];      // ripples on the puddle
+  let mx = -1e4, my = -1e4, pmx = -1e4, pmy = -1e4, mouseSpeed = 0;
+  let flash = 0, boltPath = null, boltTimer = 3;
+  let gust = 0, gustTarget = 0, gustTimer = 0;
+  let last = performance.now(), acc = 0;
+  let puddleH = 0;
+
+  function resize(){
+    W = window.innerWidth;
+    H = window.innerHeight;
+    cv.width = Math.round(W * DPR);
+    cv.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    puddleH = Math.max(0, Math.min(H * 0.42, H * 0.34 * (P.puddle / 100)));
+    seed();
+  }
+
+  function seed(){
+    const want = Math.round(P.density * (W * H) / 1000000 * 1.1);
+    while (drops.length > want) drops.pop();
+    while (drops.length < want) drops.push(newDrop(true));
+    const beadsWant = Math.round(14 + P.flow * 0.85);
+    while (beads.length > beadsWant) beads.pop();
+    while (beads.length < beadsWant) beads.push(newBead());
+  }
+
+  function newDrop(anywhere){
+    const depth = Math.random();
+    return {
+      x: Math.random() * (W + 240) - 120,
+      y: anywhere ? Math.random() * H : -40 - Math.random() * 180,
+      depth,
+      len: (10 + P.len * 13) * (0.6 + 0.7 * depth),
+      vy: (420 + 380 * Math.random()) * (0.7 + 0.6 * depth),
+      a: 0.12 + 0.5 * depth
+    };
+  }
+
+  function newBead(){
+    return {
+      x: Math.random() * W,
+      y: Math.random() * H * 0.92,
+      r: 1.2 + Math.random() * 2.8,
+      vy: 0,
+      stuck: Math.random() < 0.55,
+      w: 0.6 + Math.random() * 1.6,
+      trail: 0
+    };
+  }
+
+  function update(dt){
+    gustTimer -= dt;
+    if (gustTimer <= 0){ gustTimer = 1.4 + Math.random() * 3.2; gustTarget = Math.random(); }
+    gust += (gustTarget - gust) * Math.min(1, dt * 1.8);
+    const windX = (P.wind / 100) * (120 + gust * 210);
+    const speedK = P.speed / 3;
+
+    for (const d of drops){
+      d.y += d.vy * speedK * dt;
+      d.x += windX * (0.6 + 0.7 * d.depth) * dt;
+      if (d.y > H + 30 || d.x > W + 160 || d.x < -160){
+        Object.assign(d, newDrop(false));
+      }
+    }
+
+    for (const b of beads){
+      if (b.stuck){
+        b.trail += dt;
+        if (b.trail > 1.2 + Math.random() * 2.6){ b.stuck = false; b.vy = 12 + Math.random() * 26; }
+      } else {
+        b.vy += 42 * dt;
+        b.y += b.vy * dt;
+        b.x += Math.sin(b.y * 0.03 + b.w) * 8 * dt;
+        if (b.y > H - puddleH){ b.y = H - puddleH - 1; b.stuck = true; b.vy = 0; b.trail = 0; }
+        if (b.y > H + 4) Object.assign(b, newBead());
+      }
+    }
+
+    // puddle ripples from rain
+    if (P.ripple && puddleH > 6 && Math.random() < dt * (6 + P.flow * 0.09)){
+      rings.push({ x: Math.random() * W, y: H - Math.random() * puddleH, r: 1, max: 26 + Math.random() * 54, a: 0.42 });
+    }
+    for (let i = rings.length - 1; i >= 0; i--){
+      const g = rings[i];
+      g.r += (18 + g.max * 0.9) * dt;
+      g.a -= dt * 0.6;
+      if (g.a <= 0.01 || g.r > g.max) rings.splice(i, 1);
+    }
+
+    // lightning
+    if (P.bolt){
+      boltTimer -= dt;
+      if (boltTimer <= 0){
+        boltTimer = 3.2 + Math.random() * 7.5;
+        boltPath = makeBolt();
+        flash = 1;
+      }
+    }
+    if (flash > 0) flash = Math.max(0, flash - dt * 2.6);
+
+    // mouse wake
+    if (P.wake && mouseSpeed > 55 && puddleH > 6 && my > H - puddleH - 40){
+      rings.push({ x: mx, y: Math.min(H - 2, my), r: 2, max: 30 + mouseSpeed * 0.06, a: 0.5 });
+    }
+    mouseSpeed *= 0.82;
+  }
+
+  function makeBolt(){
+    const x0 = W * (0.2 + Math.random() * 0.6);
+    const pts = [[x0, 0]];
+    let x = x0, y = 0;
+    while (y < H * (0.55 + Math.random() * 0.35)){
+      y += 18 + Math.random() * 40;
+      x += (Math.random() - 0.5) * 70;
+      pts.push([x, y]);
+    }
+    const branch = [[x, y]];
+    let bx = x, by = y;
+    for (let i = 0; i < 5; i++){
+      bx += (Math.random() - 0.35) * 60;
+      by += 14 + Math.random() * 30;
+      branch.push([bx, by]);
+    }
+    return { main: pts, branch };
+  }
+
+  // ---------- drawing ----------
+  function drawSky(){
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#050d16');
+    g.addColorStop(.45, '#0a1a28');
+    g.addColorStop(1, '#123043');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    // distant window / street glow
+    const glow = ctx.createRadialGradient(W * .68, H * .18, 0, W * .68, H * .18, W * .45);
+    glow.addColorStop(0, 'rgba(120,190,235,.16)');
+    glow.addColorStop(.5, 'rgba(80,150,210,.06)');
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function drawRain(){
+    const windTilt = 0.16 + (P.wind / 100) * 0.5;
+    // three depth buckets, one stroke each
+    const buckets = [[], [], []];
+    for (const d of drops) buckets[Math.min(2, (d.depth * 3) | 0)].push(d);
+    const widths = [0.9, 1.25, 1.7];
+    const alphas = [0.16, 0.28, 0.44];
+    for (let b = 0; b < 3; b++){
+      const list = buckets[b];
+      if (!list.length) continue;
+      ctx.beginPath();
+      for (const d of list){
+        const dx = d.len * windTilt;
+        ctx.moveTo(d.x, d.y);
+        ctx.lineTo(d.x - dx, d.y - d.len);
+      }
+      ctx.strokeStyle = `rgba(198,232,255,${alphas[b]})`;
+      ctx.lineWidth = widths[b];
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
+  }
+
+  function drawBeads(){
+    for (const b of beads){
+      const g = ctx.createRadialGradient(b.x - b.r * .3, b.y - b.r * .4, 0, b.x, b.y, b.r * 2.1);
+      g.addColorStop(0, 'rgba(235,248,255,.85)');
+      g.addColorStop(.55, 'rgba(180,220,250,.28)');
+      g.addColorStop(1, 'rgba(150,200,240,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(b.x, b.y, b.r * 1.7, b.r * 2.1, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (!b.stuck){
+        ctx.strokeStyle = 'rgba(190,225,250,.18)';
+        ctx.lineWidth = b.r * 0.8;
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(b.x - Math.sin(b.y * .03) * 3, b.y - 14);
+        ctx.stroke();
+      }
+    }
+  }
+
+  function drawPuddle(){
+    if (puddleH < 4) return;
+    const top = H - puddleH;
+    const g = ctx.createLinearGradient(0, top, 0, H);
+    g.addColorStop(0, 'rgba(120,180,215,.30)');
+    g.addColorStop(.35, 'rgba(60,120,165,.34)');
+    g.addColorStop(1, 'rgba(18,48,70,.55)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, top + 4);
+    for (let x = 0; x <= W; x += 12){
+      ctx.lineTo(x, top + Math.sin(x * .012 + performance.now() * .0006) * 2.2);
+    }
+    ctx.lineTo(W, H);
+    ctx.lineTo(0, H);
+    ctx.closePath();
+    ctx.fill();
+
+    // water line highlight
+    ctx.beginPath();
+    for (let x = 0; x <= W; x += 12){
+      const y = top + Math.sin(x * .012 + performance.now() * .0006) * 2.2;
+      x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = 'rgba(190,232,255,.35)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // rain hitting the surface: tiny splashes
+    if (P.ripple){
+      for (const r of rings){
+        ctx.beginPath();
+        ctx.ellipse(r.x, r.y, r.r, r.r * 0.34, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(210,240,255,${r.a * 0.55})`;
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+      }
+    }
+  }
+
+  function drawFlash(){
+    if (boltPath){
+      ctx.beginPath();
+      const p = boltPath.main;
+      ctx.moveTo(p[0][0], p[0][1]);
+      for (let i = 1; i < p.length; i++) ctx.lineTo(p[i][0], p[i][1]);
+      ctx.strokeStyle = `rgba(235,248,255,${0.5 + flash * 0.5})`;
+      ctx.lineWidth = 2.2;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+      ctx.beginPath();
+      const b = boltPath.branch;
+      ctx.moveTo(b[0][0], b[0][1]);
+      for (let i = 1; i < b.length; i++) ctx.lineTo(b[i][0], b[i][1]);
+      ctx.strokeStyle = `rgba(235,248,255,${0.35 + flash * 0.4})`;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    if (flash > 0.002){
+      ctx.fillStyle = `rgba(215,238,255,${flash * 0.30})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  function frame(now){
+    const dtRaw = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    acc += dtRaw;
+    let steps = 0;
+    while (acc >= 1 / 60 && steps < 3){ update(1 / 60); acc -= 1 / 60; steps++; }
+    if (steps === 0) update(0);
+
+    drawSky();
+    drawRain();
+    drawPuddle();
+    drawBeads();
+    drawFlash();
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- input ----------
+  cv.addEventListener('pointermove', function(e){
+    pmx = mx; pmy = my; mx = e.clientX; my = e.clientY;
+    if (pmx > -9999) mouseSpeed = Math.min(900, Math.hypot(mx - pmx, my - pmy) * 55);
+  });
+  cv.addEventListener('pointerleave', function(){ mx = my = -1e4; });
+  cv.addEventListener('pointerdown', function(e){
+    if (puddleH > 6 && e.clientY > H - puddleH - 30){
+      rings.push({ x: e.clientX, y: Math.min(H - 2, e.clientY), r: 3, max: 70, a: 0.6 });
+    }
+  });
+
+  // ---------- panel ----------
+  const els = {
+    dens: ['density', ' 根'], spd: ['speed', ' 档'], len: ['len', ' 级'],
+    wind: ['wind', '%'], flow: ['flow', '%'], puddle: ['puddle', '%']
+  };
+  Object.keys(els).forEach(function(k){
+    const [prop, unit] = els[k];
+    const el = document.getElementById(k);
+    const out = document.getElementById(k + 'O');
+    el.value = P[prop];
+    out.textContent = P[prop] + unit;
+    el.addEventListener('input', function(){
+      P[prop] = +el.value;
+      out.textContent = P[prop] + unit;
+      if (prop === 'puddle') puddleH = Math.max(0, Math.min(H * .42, H * .34 * (P.puddle / 100)));
+      if (prop === 'density') seed();
+      if (prop === 'flow' || prop === 'len') seed();
+    });
+  });
+
+  function chip(id, prop, after){
+    const el = document.getElementById(id);
+    el.setAttribute('aria-pressed', String(P[prop]));
+    el.addEventListener('click', function(){
+      P[prop] = !P[prop];
+      el.setAttribute('aria-pressed', String(P[prop]));
+      if (after) after();
+    });
+  }
+  chip('ripple', 'ripple');
+  chip('bolt', 'bolt', function(){ if (!P.bolt) { boltPath = null; flash = 0; } });
+  chip('wake', 'wake');
+
+  const panel = document.getElementById('panel');
+  document.getElementById('toggle').addEventListener('click', () => panel.classList.toggle('hidden'));
+  window.addEventListener('keydown', function(e){
+    if (e.key === 'h' || e.key === 'H') panel.classList.toggle('hidden');
+  });
+
+  window.addEventListener('resize', resize);
+  resize();
+  // pre-roll so the sky is already busy
+  for (let i = 0; i < 240; i++) update(1 / 60);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
