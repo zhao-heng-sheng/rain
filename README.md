@@ -1,6 +1,6 @@
 # 细雨特效 · Rain
 
-[![Release](https://img.shields.io/github/v/release/zhao-heng-sheng/rain?color=0284c7)](https://github.com/zhao-heng-sheng/rain/releases/latest) [![License](https://img.shields.io/github/license/zhao-heng-sheng/rain?color=84cc16)](LICENSE) [![Demo](https://img.shields.io/badge/demo-online-0ea5e9)](https://zhao-heng-sheng.github.io/rain/) [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)](https://github.com/zhao-heng-sheng/rain/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/zhao-heng-sheng/rain/build.yml?label=build)](https://github.com/zhao-heng-sheng/rain/actions/workflows/build.yml) [![Release](https://img.shields.io/github/v/release/zhao-heng-sheng/rain?color=0284c7)](https://github.com/zhao-heng-sheng/rain/releases/latest) [![License](https://img.shields.io/github/license/zhao-heng-sheng/rain?color=84cc16)](LICENSE) [![Demo](https://img.shields.io/badge/demo-online-0ea5e9)](https://zhao-heng-sheng.github.io/rain/) [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)](https://github.com/zhao-heng-sheng/rain/releases/latest)
 
 把窗户擦在桌面上：雨丝斜着落下，水珠在"玻璃"上走走停停地蜿蜒，屏幕底部积起一潭水，雨点落下打出涟漪，偶尔一道闪电把水面照亮。
 
