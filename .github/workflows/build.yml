@@ -1,0 +1,41 @@
+name: Build
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile (csc.exe from .NET Framework)
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File build.ps1
+
+      - name: Stage package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force pkg | Out-Null
+          Copy-Item dist\* pkg\ -Recurse -Force
+          Copy-Item README.md,LICENSE pkg\ -Force
+
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path pkg\* -DestinationPath rain-win-x64.zip -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rain-win-x64
+          path: rain-win-x64.zip
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: rain-win-x64.zip
