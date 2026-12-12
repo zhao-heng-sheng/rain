@@ -1,10 +1,14 @@
 # 细雨特效 · Rain
 
+[![Release](https://img.shields.io/github/v/release/zhao-heng-sheng/rain?color=0284c7)](https://github.com/zhao-heng-sheng/rain/releases/latest) [![License](https://img.shields.io/github/license/zhao-heng-sheng/rain?color=84cc16)](LICENSE) [![Demo](https://img.shields.io/badge/demo-online-0ea5e9)](https://zhao-heng-sheng.github.io/rain/) [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)](https://github.com/zhao-heng-sheng/rain/releases/latest)
+
 把窗户擦在桌面上：雨丝斜着落下，水珠在"玻璃"上走走停停地蜿蜒，屏幕底部积起一潭水，雨点落下打出涟漪，偶尔一道闪电把水面照亮。
 
 纯 Win32 分层窗口 + DirectComposition / Direct2D 渲染，无 WPF、无 WinForms、无 Electron。
 
 ![桌面实拍](docs/screenshot.png)
+
+> **在线演示（浏览器直接玩，无需安装）**：https://zhao-heng-sheng.github.io/rain/
 
 ## 特性
 
@@ -70,3 +74,9 @@ lib/                      SharpDX 程序集
 ## License
 
 MIT © 2026 zhao-heng-sheng
+
+---
+
+## 同系列
+
+- 🍂 [落叶特效 · Leaves](https://github.com/zhao-heng-sheng/leaves) — 同一套分层窗口骨架做的秋天版：六种叶形、五套季节配色、按窗口堆出会塌陷的叶堆
