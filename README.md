@@ -6,7 +6,7 @@
 
 纯 Win32 分层窗口 + DirectComposition / Direct2D 渲染，无 WPF、无 WinForms、无 Electron。
 
-![桌面实拍](docs/screenshot.png)
+![桌面实拍：默认参数下的细雨与底部积水](docs/screenshot.jpg)
 
 > **在线演示（浏览器直接玩，无需安装）**：https://zhao-heng-sheng.github.io/rain/
 
