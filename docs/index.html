@@ -57,7 +57,7 @@
 <button id="toggle" aria-label="设置">☰</button>
 <aside id="panel">
   <h1>细雨特效</h1>
-  <div class="sub">浏览器演示版 · 桌面版为原生 GPU 分层窗口</div>
+  <div class="sub">柔和细雨 · 水面由干到满慢慢涨 · 落在窗沿会打圈（v1.1.0）</div>
   <div class="row"><label for="dens">雨丝数量</label><output id="densO"></output>
     <input id="dens" type="range" min="200" max="2200" step="100"></div>
   <div class="row"><label for="spd">下落速度</label><output id="spdO"></output>
@@ -85,8 +85,9 @@
   const DPR = Math.min(2, window.devicePixelRatio || 1);
   let W = 0, H = 0;
 
-  const P = { density: 900, speed: 3, len: 3, wind: 32, flow: 62, puddle: 48,
-              ripple: true, bolt: true, wake: true };
+  // v1.1.0 soft defaults: a drizzle you can leave on all day
+  const P = { density: 450, speed: 2, len: 2, wind: 16, flow: 55, puddle: 48,
+              ripple: true, bolt: false, wake: true };
 
   const drops = [];      // falling streaks
   const beads = [];      // water on glass
@@ -95,7 +96,9 @@
   let flash = 0, boltPath = null, boltTimer = 3;
   let gust = 0, gustTarget = 0, gustTimer = 0;
   let last = performance.now(), acc = 0;
-  let puddleH = 0;
+  let puddleH = 0, puddleShown = 0, puddleRise = 0.45;
+  let edgeRings = [];
+  const win = { x: 0, y: 0, w: 0, h: 0 };
 
   function resize(){
     W = window.innerWidth;
@@ -104,6 +107,13 @@
     cv.height = Math.round(H * DPR);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     puddleH = Math.max(0, Math.min(H * 0.42, H * 0.34 * (P.puddle / 100)));
+    puddleShown = Math.max(4, puddleH * 0.12);   // the desktop build starts nearly dry
+    puddleRise = 0.45;
+    win.w = Math.min(460, W * 0.30);
+    win.h = Math.min(260, H * 0.30);
+    win.x = Math.max(24, W * 0.16);
+    win.y = Math.max(64, H * 0.24);
+    edgeRings = [];
     seed();
   }
 
@@ -148,8 +158,13 @@
     const speedK = P.speed / 3;
 
     for (const d of drops){
+      const prevY = d.y;
       d.y += d.vy * speedK * dt;
       d.x += windX * (0.6 + 0.7 * d.depth) * dt;
+      // a streak crossing the window's top edge leaves a crown ring there
+      if (prevY < win.y && d.y >= win.y && d.x > win.x && d.x < win.x + win.w){
+        edgeRings.push({ x: d.x, y: win.y, r: 1.5, max: 12 + Math.random() * 14, a: 0.42 + d.depth * 0.22 });
+      }
       if (d.y > H + 30 || d.x > W + 160 || d.x < -160){
         Object.assign(d, newDrop(false));
       }
@@ -163,14 +178,14 @@
         b.vy += 42 * dt;
         b.y += b.vy * dt;
         b.x += Math.sin(b.y * 0.03 + b.w) * 8 * dt;
-        if (b.y > H - puddleH){ b.y = H - puddleH - 1; b.stuck = true; b.vy = 0; b.trail = 0; }
+        if (b.y > H - puddleShown){ b.y = H - puddleShown - 1; b.stuck = true; b.vy = 0; b.trail = 0; }
         if (b.y > H + 4) Object.assign(b, newBead());
       }
     }
 
     // puddle ripples from rain
-    if (P.ripple && puddleH > 6 && Math.random() < dt * (6 + P.flow * 0.09)){
-      rings.push({ x: Math.random() * W, y: H - Math.random() * puddleH, r: 1, max: 26 + Math.random() * 54, a: 0.42 });
+    if (P.ripple && puddleShown > 6 && Math.random() < dt * (6 + P.flow * 0.09)){
+      rings.push({ x: Math.random() * W, y: H - Math.random() * puddleShown, r: 1, max: 26 + Math.random() * 54, a: 0.42 });
     }
     for (let i = rings.length - 1; i >= 0; i--){
       const g = rings[i];
@@ -191,10 +206,19 @@
     if (flash > 0) flash = Math.max(0, flash - dt * 2.6);
 
     // mouse wake
-    if (P.wake && mouseSpeed > 55 && puddleH > 6 && my > H - puddleH - 40){
+    if (P.wake && mouseSpeed > 55 && puddleShown > 6 && my > H - puddleShown - 40){
       rings.push({ x: mx, y: Math.min(H - 2, my), r: 2, max: 30 + mouseSpeed * 0.06, a: 0.5 });
     }
     mouseSpeed *= 0.82;
+
+    // water creeps up toward its target instead of appearing at full height
+    puddleShown += (puddleH - puddleShown) * Math.min(1, dt * puddleRise);
+    for (let i = edgeRings.length - 1; i >= 0; i--){
+      const g = edgeRings[i];
+      g.r += (16 + g.max) * dt;
+      g.a -= dt * 0.9;
+      if (g.a <= 0.01 || g.r > g.max) edgeRings.splice(i, 1);
+    }
   }
 
   function makeBolt(){
@@ -278,8 +302,8 @@
   }
 
   function drawPuddle(){
-    if (puddleH < 4) return;
-    const top = H - puddleH;
+    if (puddleShown < 4) return;
+    const top = H - puddleShown;
     const g = ctx.createLinearGradient(0, top, 0, H);
     g.addColorStop(0, 'rgba(120,180,215,.30)');
     g.addColorStop(.35, 'rgba(60,120,165,.34)');
@@ -341,6 +365,41 @@
     }
   }
 
+  function drawWindow(){
+    const x = win.x, y = win.y, w = win.w, h = win.h;
+    const g = ctx.createLinearGradient(x, y, x, y + h);
+    g.addColorStop(0, 'rgba(160,215,255,.07)');
+    g.addColorStop(.5, 'rgba(90,150,200,.035)');
+    g.addColorStop(1, 'rgba(40,90,130,.07)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = 'rgba(150,205,255,.13)';
+    ctx.fillRect(x, y, w, 26);
+    ctx.fillStyle = 'rgba(230,245,255,.32)';
+    ctx.fillRect(x + 14, y + 12, 10, 2);
+    ctx.fillRect(x + 30, y + 12, 10, 2);
+    ctx.strokeStyle = 'rgba(150,205,255,.16)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + .5, y + .5, w - 1, h - 1);
+    // a thin film of water sits on the top edge
+    ctx.beginPath();
+    for (let i = 0; i <= w; i += 6){
+      const waveY = y - 0.6 + Math.sin(i * .05 + performance.now() * .001) * .5;
+      i === 0 ? ctx.moveTo(x + i, waveY) : ctx.lineTo(x + i, waveY);
+    }
+    ctx.strokeStyle = 'rgba(150,220,255,.42)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    // crown rings where drops strike that edge
+    for (const r of edgeRings){
+      ctx.beginPath();
+      ctx.ellipse(r.x, r.y, r.r, r.r * 0.32, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(140,205,250,${Math.min(.7, r.a)})`;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+  }
+
   function frame(now){
     const dtRaw = Math.min(0.05, (now - last) / 1000);
     last = now;
@@ -350,6 +409,7 @@
     if (steps === 0) update(0);
 
     drawSky();
+    drawWindow();
     drawRain();
     drawPuddle();
     drawBeads();
@@ -364,7 +424,7 @@
   });
   cv.addEventListener('pointerleave', function(){ mx = my = -1e4; });
   cv.addEventListener('pointerdown', function(e){
-    if (puddleH > 6 && e.clientY > H - puddleH - 30){
+    if (puddleShown > 6 && e.clientY > H - puddleShown - 30){
       rings.push({ x: e.clientX, y: Math.min(H - 2, e.clientY), r: 3, max: 70, a: 0.6 });
     }
   });

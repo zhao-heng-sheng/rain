@@ -11,14 +11,14 @@ namespace RainEffect
     /// </summary>
     public sealed class RainSettings
     {
-        public int Density = 1400;      // streaks per million DIP^2
-        public int Speed = 3;           // 1..5 fall speed multiplier
-        public int StreakLength = 3;    // 1..6 streak length
-        public int Wind = 32;           // 0..100 steady wind
-        public int Gust = 45;           // 0..100 gust strength
-        public int Flow = 62;           // 0..100 water running down glass
+        public int Density = 450;       // streaks per million DIP^2 (office-quiet default)
+        public int Speed = 2;           // 1..5 fall speed multiplier
+        public int StreakLength = 2;    // 1..6 streak length
+        public int Wind = 16;           // 0..100 steady wind
+        public int Gust = 18;           // 0..100 gust strength
+        public int Flow = 55;           // 0..100 water running down glass
         public int Puddle = 48;         // 0..100 water on the bottom edge
-        public int DropSize = 3;        // 1..5 droplet radius
+        public int DropSize = 2;        // 1..5 droplet radius
         public bool Ripple = true;      // water-surface rings
         public bool Lightning = false;  // occasional flash + bolt
         public bool Wake = true;        // the cursor stirs the water

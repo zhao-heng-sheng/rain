@@ -93,10 +93,10 @@ namespace RainEffect
         private const double Gravity = 1500.0;      // DIP/s^2 for free drips
         private const int MaxStreaks = 5200;
         private const int MaxRunners = 220;
-        private const int MaxDroplets = 460;
-        private const int MaxSplash = 900;
-        private const int MaxRipple = 160;
-        private const double ParamStep = 0.20;      // water surface sampling pitch
+        private const int MaxDroplets = 160;
+        private const int MaxSplash = 200;
+        private const int MaxRipple = 70;
+        private const double ParamStep = 8.0;       // water surface sampling pitch (rings are drawn separately)
 
         public readonly double Width;
         public readonly double Height;
@@ -151,7 +151,7 @@ namespace RainEffect
             ApplySettings(Settings);
             RebuildStreaks();
             TargetDepth = ComputeTargetDepth();
-            WaterDepth = TargetDepth;
+            WaterDepth = TargetDepth * 0.12;        // a shallow start, then the rain keeps filling it
             if (Settings.Puddle <= 0) WaterDepth = 0;
             SeedDroplets();
             gustTimer = 0.4;
@@ -227,8 +227,8 @@ namespace RainEffect
 
         private void SeedDroplets()
         {
-            int count = (int)(Width * Height / 9000.0);
-            if (count > 120) count = 120;
+            int count = (int)(Width * Height / 22000.0);
+            if (count > 60) count = 60;
             for (int i = 0; i < count; i++)
             {
                 Droplet d = new Droplet();
@@ -349,7 +349,10 @@ namespace RainEffect
             UpdateSurface(dt);
             UpdateMouse(dt);
 
-            WaterDepth += (TargetDepth - WaterDepth) * Math.Min(1.0, dt * 0.8);
+            // The puddle rises the way snow piles up: a slow, visible fill instead of a jump cut.
+            double rise = Height * 0.0042 * (0.55 + Settings.Puddle / 140.0);
+            if (WaterDepth < TargetDepth) WaterDepth = Math.Min(TargetDepth, WaterDepth + rise * dt);
+            else if (WaterDepth > TargetDepth) WaterDepth = Math.Max(TargetDepth, WaterDepth - rise * 0.26 * dt);
         }
 
         private void UpdateSky(double dt)
@@ -469,23 +472,25 @@ namespace RainEffect
 
         private void AddWindowImpact(WindowWater w, double x, double depth)
         {
-            if (!Settings.Ripple) { }
             int idx = (int)((x - w.Left) / Spacing);
             if (idx < 0 || idx >= w.CapCount) return;
             w.Cap[idx] = Math.Min(9.0, w.Cap[idx] + 0.22 + 0.5 * depth);
-            if (Settings.Ripple && rng.Chance(0.55))
+            if (!Settings.Ripple) return;
+
+            // A ring on the window's top edge, exactly like the one the puddle gets;
+            // far streaks are too faint to deserve one, which keeps the edge calm.
+            if (depth > 0.26)
             {
-                int n = rng.RangeI(1, 3);
-                for (int i = 0; i < n; i++)
-                {
-                    AddSplash(x + rng.Range(-4, 4), w.Top + rng.Range(0, 4),
-                              rng.Range(-70, 70), rng.Range(-150, -40),
-                              rng.Range(0.5, 1.4), rng.Range(0.28, 0.6), 0, 900.0);
-                }
+                AddRipple(x, w.Top + 1.0, 12.0 + 26.0 * depth, 0.30 + 0.26 * depth, 1);
             }
-            if (Settings.Ripple && rng.Chance(0.25 + Settings.Flow / 400.0))
+
+            // Soft spray plus two tiny beads that fall back onto the edge.
+            int n = rng.RangeI(2, 3);
+            for (int i = 0; i < n; i++)
             {
-                AddRipple(x, w.Top + 1.0, rng.Range(6.0, 16.0), rng.Range(0.10, 0.22), 1);
+                AddSplash(x + rng.Range(-6, 6), w.Top + rng.Range(-2, 2),
+                          rng.Range(-42, 42), rng.Range(-104, -30),
+                          rng.Range(0.5, 1.1), rng.Range(0.3, 0.55), 0, 900.0);
             }
         }
 
@@ -773,7 +778,7 @@ namespace RainEffect
             if (Ripples.Count >= MaxRipple) return;
             Ripple r = new Ripple();
             r.X = x; r.Y = y; r.Age = 0.0;
-            r.Life = 0.75 + maxR * 0.035;
+            r.Life = 0.62 + maxR * 0.026;
             r.MaxR = maxR;
             r.Strength = strength;
             r.Kind = kind;

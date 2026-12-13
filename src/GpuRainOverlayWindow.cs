@@ -47,6 +47,7 @@ namespace RainEffect
         private D2D1.SolidColorBrush rainHead;
         private D2D1.SolidColorBrush dropBody;
         private D2D1.SolidColorBrush dropHi;
+        private D2D1.SolidColorBrush rippleDark;   // deeper blue so a ring reads on light window edges
         private D2D1.SolidColorBrush filmBody;
         private D2D1.SolidColorBrush filmLine;
         private D2D1.SolidColorBrush runnerBody;
@@ -133,19 +134,20 @@ namespace RainEffect
         private void CreateBrushes()
         {
             D2D1.DeviceContext ctx = gpu.Context;
-            rainFar = new D2D1.SolidColorBrush(ctx, new Color4(0.62f, 0.78f, 0.95f, 1f));
-            rainFar.Opacity = 0.10f;
-            rainMid = new D2D1.SolidColorBrush(ctx, new Color4(0.70f, 0.85f, 1.0f, 1f));
-            rainMid.Opacity = 0.19f;
-            rainNear = new D2D1.SolidColorBrush(ctx, new Color4(0.80f, 0.91f, 1.0f, 1f));
-            rainNear.Opacity = 0.30f;
-            rainHead = new D2D1.SolidColorBrush(ctx, new Color4(0.92f, 0.97f, 1.0f, 1f));
-            rainHead.Opacity = 0.5f;
+            rainFar = new D2D1.SolidColorBrush(ctx, new Color4(0.64f, 0.80f, 0.97f, 1f));
+            rainFar.Opacity = 0.070f;
+            rainMid = new D2D1.SolidColorBrush(ctx, new Color4(0.72f, 0.87f, 1.0f, 1f));
+            rainMid.Opacity = 0.155f;
+            rainNear = new D2D1.SolidColorBrush(ctx, new Color4(0.82f, 0.92f, 1.0f, 1f));
+            rainNear.Opacity = 0.260f;
+            rainHead = new D2D1.SolidColorBrush(ctx, new Color4(0.93f, 0.97f, 1.0f, 1f));
+            rainHead.Opacity = 0.32f;
 
             dropBody = new D2D1.SolidColorBrush(ctx, new Color4(0.52f, 0.74f, 0.92f, 1f));
             dropBody.Opacity = 0.22f;
             dropHi = new D2D1.SolidColorBrush(ctx, new Color4(1f, 1f, 1f, 1f));
-            dropHi.Opacity = 0.5f;
+            dropHi.Opacity = 0.40f;
+            rippleDark = new D2D1.SolidColorBrush(ctx, new Color4(0.30f, 0.60f, 0.88f, 1f));
 
             filmBody = new D2D1.SolidColorBrush(ctx, new Color4(0.56f, 0.80f, 0.96f, 1f));
             filmBody.Opacity = 0.30f;
@@ -157,17 +159,17 @@ namespace RainEffect
             runnerHi = new D2D1.SolidColorBrush(ctx, new Color4(1f, 1f, 1f, 1f));
             runnerHi.Opacity = 0.62f;
 
-            splashMist = new D2D1.SolidColorBrush(ctx, new Color4(0.78f, 0.90f, 1f, 1f));
-            splashMist.Opacity = 0.32f;
+            splashMist = new D2D1.SolidColorBrush(ctx, new Color4(0.80f, 0.91f, 1f, 1f));
+            splashMist.Opacity = 0.22f;
             splashDrop = new D2D1.SolidColorBrush(ctx, new Color4(0.88f, 0.96f, 1f, 1f));
             splashDrop.Opacity = 0.46f;
 
-            surfaceLine = new D2D1.SolidColorBrush(ctx, new Color4(0.74f, 0.93f, 1f, 1f));
-            surfaceLine.Opacity = 0.68f;
+            surfaceLine = new D2D1.SolidColorBrush(ctx, new Color4(0.76f, 0.94f, 1f, 1f));
+            surfaceLine.Opacity = 0.48f;
             surfaceFoam = new D2D1.SolidColorBrush(ctx, new Color4(0.95f, 0.99f, 1f, 1f));
             surfaceFoam.Opacity = 0.30f;
-            rippleBrush = new D2D1.SolidColorBrush(ctx, new Color4(0.85f, 0.96f, 1f, 1f));
-            rippleBrush.Opacity = 0.5f;
+            rippleBrush = new D2D1.SolidColorBrush(ctx, new Color4(0.86f, 0.96f, 1f, 1f));
+            rippleBrush.Opacity = 0.40f;
             glintBrush = new D2D1.SolidColorBrush(ctx, new Color4(1f, 1f, 1f, 1f));
             glintBrush.Opacity = 0.22f;
             reflectBrush = new D2D1.SolidColorBrush(ctx, new Color4(0.02f, 0.07f, 0.11f, 1f));
@@ -383,27 +385,39 @@ namespace RainEffect
                     float y0 = (float)k.Y;
                     float x1 = (float)(k.X - ux * k.Len);
                     float y1 = (float)(k.Y - uy * k.Len);
-                    // A slight bow along the fall path sells air resistance without a per-streak path object.
+                    // One straight stroke per streak (the bow now leans the tail instead of bending
+                    // the middle): half the draw calls, same drizzle read at 30 fps.
                     float bow = (float)(Math.Sin(k.Sway + k.Y * 0.006) * (0.6 + 1.1 * k.Depth));
-                    float mx = (x0 + x1) * 0.5f + bow;
-                    float my = (y0 + y1) * 0.5f;
+                    float mx = x1 + bow * 0.7f;
+                    float my = y1;
                     float w = (float)k.Width;
-                    if (w < 0.45f) w = 0.45f;
-                    if (float.IsNaN(w) || float.IsInfinity(w)) w = 0.8f;
+                    if (w < 0.42f) w = 0.42f;
+                    if (float.IsNaN(w) || float.IsInfinity(w)) w = 0.75f;
+                    // Near layers get a wide, very faint underlay: a wet lens instead of a hard pencil line.
+                    if (bucket == 3)
+                    {
+                        float halo = brush.Opacity;
+                        brush.Opacity = halo * 0.28f;
+                        ctx.DrawLine(new RawVector2(x0, y0), new RawVector2(x1, y1), brush, w * 2.6f);
+                        brush.Opacity = halo;
+                    }
                     ctx.DrawLine(new RawVector2(x0, y0), new RawVector2(mx, my), brush, w);
-                    ctx.DrawLine(new RawVector2(mx, my), new RawVector2(x1, y1), brush, w * 0.75f);
                 }
                 if (bucket == 3) brush.Opacity = 0.30f;
             }
 
-            // Bright heads only on the near layer: cheap but reads as motion blur.
+            // Bright heads only on the near layer: a soft glow plus a small core, no hard dot.
             for (int i = 0; i < count; i++)
             {
                 Streak k = s[i];
                 if (k.Depth < 0.78) continue;
-                float r = (float)(k.Width * 1.4);
+                float r = (float)(k.Width * 1.25);
+                rainHead.Opacity = 0.085f;
+                ctx.FillEllipse(new D2D1.Ellipse(new RawVector2((float)k.X, (float)k.Y), r * 3.0f, r * 3.9f), rainHead);
+                rainHead.Opacity = 0.30f;
                 ctx.FillEllipse(new D2D1.Ellipse(new RawVector2((float)k.X, (float)k.Y), r, r * 1.7f), rainHead);
             }
+            rainHead.Opacity = 0.32f;
         }
 
         private void DrawSurface(D2D1.DeviceContext ctx)
@@ -439,31 +453,28 @@ namespace RainEffect
             waterDeep.EndPoint = new RawVector2(0f, (float)(line + depth * 1.4));
 
             ctx.FillGeometry(pg, waterFill);
-            ctx.FillGeometry(pg, waterDeep);
 
             // The waterline itself: a bright, slightly broken edge that rides the height field.
-            float lw = 1.1f;
-            for (int i = 0; i + 1 < n; i++)
+            // The waterline is stroked as ONE polyline geometry twice (wide glow + crisp core):
+            // thousands of individual DrawLine calls cost far more CPU than two batched strokes.
+            D2D1.PathGeometry pgLine = new D2D1.PathGeometry(gpu.D2dFactory);
+            using (D2D1.GeometrySink lineSink = pgLine.Open())
             {
-                double x0 = i * (Engine.Width / (n - 1));
-                double x1 = (i + 1) * (Engine.Width / (n - 1));
-                double h0 = Engine.SurfH[i];
-                double h1 = Engine.SurfH[i + 1];
-                double slope = Math.Abs(h1 - h0);
-                if (i % 2 == 0)
+                lineSink.BeginFigure(new RawVector2(0f, (float)(line - Engine.SurfH[0])), D2D1.FigureBegin.Hollow);
+                for (int i = 1; i < n; i++)
                 {
-                    surfaceLine.Opacity = (float)Math.Min(0.75, 0.35 + slope * 0.5);
-                    ctx.DrawLine(new RawVector2((float)x0, (float)(line - h0)),
-                                 new RawVector2((float)x1, (float)(line - h1)), surfaceLine, lw);
+                    double x = i * (Engine.Width / (n - 1));
+                    lineSink.AddLine(new RawVector2((float)x, (float)(line - Engine.SurfH[i])));
                 }
-                else if (slope > 1.2)
-                {
-                    surfaceFoam.Opacity = (float)Math.Min(0.4, slope * 0.12);
-                    ctx.DrawLine(new RawVector2((float)x0, (float)(line - h0 - 1.0)),
-                                 new RawVector2((float)x1, (float)(line - h1 - 1.0)), surfaceFoam, 1.6f);
-                }
+                lineSink.EndFigure(D2D1.FigureEnd.Open);
+                lineSink.Close();
             }
-            surfaceLine.Opacity = 0.68f;
+            surfaceLine.Opacity = 0.15f;
+            ctx.DrawGeometry(pgLine, surfaceLine, 3.6f);
+            surfaceLine.Opacity = 0.44f;
+            ctx.DrawGeometry(pgLine, surfaceLine, 1.0f);
+            pgLine.Dispose();
+            surfaceLine.Opacity = 0.48f;
 
             // A second, lower waterline: the far shore of the puddle, darker and calmer.
             surfaceFoam.Opacity = 0.10f;
@@ -504,17 +515,26 @@ namespace RainEffect
                 double alpha = r.Strength * (1.0 - t) * (1.0 - t);
                 rippleBrush.Opacity = (float)Fx.Clamp(alpha, 0.0, 0.6);
                 double rx = rad;
-                double ry = r.Kind == 0 ? Math.Max(1.2, rad * 0.30) : Math.Max(1.0, rad);
-                ctx.DrawEllipse(new D2D1.Ellipse(new RawVector2((float)r.X, (float)r.Y), (float)rx, (float)ry),
-                    rippleBrush, 1.0f);
-                if (rad > 9.0 && r.Kind == 0)
+                // Both the puddle and the window edge get a flattened ring; nothing is a hard circle.
+                double ry = r.Kind == 0 ? Math.Max(1.2, rad * 0.30) : Math.Max(1.0, rad * 0.62);
+                D2D1.SolidColorBrush ring = (r.Kind == 1) ? rippleDark : rippleBrush;
+                if (r.Kind == 0)
                 {
-                    rippleBrush.Opacity = (float)Fx.Clamp(alpha * 0.5, 0.0, 0.35);
+                    ring.Opacity = (float)Fx.Clamp(alpha * 0.30, 0.0, 0.26);
                     ctx.DrawEllipse(new D2D1.Ellipse(new RawVector2((float)r.X, (float)r.Y),
-                        (float)(rx * 0.55), (float)(ry * 0.55)), rippleBrush, 0.9f);
+                        (float)(rx * 1.10), (float)(ry * 1.12)), ring, 2.6f);
+                }
+                ring.Opacity = (float)Fx.Clamp(alpha * (r.Kind == 1 ? 1.55 : 1.25), 0.0, r.Kind == 1 ? 0.80 : 0.62);
+                ctx.DrawEllipse(new D2D1.Ellipse(new RawVector2((float)r.X, (float)r.Y), (float)rx, (float)ry),
+                    ring, r.Kind == 1 ? 1.35f : 1.15f);
+                if (rad > 10.0)
+                {
+                    ring.Opacity = (float)Fx.Clamp(alpha * 0.40, 0.0, 0.26);
+                    ctx.DrawEllipse(new D2D1.Ellipse(new RawVector2((float)r.X, (float)r.Y),
+                        (float)(rx * 0.55), (float)(ry * 0.55)), ring, 0.85f);
                 }
             }
-            rippleBrush.Opacity = 0.5f;
+            rippleBrush.Opacity = 0.40f;
             pg.Dispose();
             }
             finally
@@ -544,7 +564,7 @@ namespace RainEffect
                 surfaceLine.Opacity = 0.16f;
                 ctx.DrawLine(new RawVector2((float)w.Left, (float)(line - h + 1.0)),
                              new RawVector2((float)w.Right, (float)(line - h + 1.0)), surfaceLine, 0.8f);
-                surfaceLine.Opacity = 0.68f;
+                surfaceLine.Opacity = 0.48f;
             }
             reflectBrush.Opacity = 0.30f;
         }
@@ -559,7 +579,7 @@ namespace RainEffect
                 double fade = 1.0 - t;
                 if (s.Kind == 0)
                 {
-                    splashMist.Opacity = (float)(0.22 * fade);
+                    splashMist.Opacity = (float)(0.16 * fade);
                     double r = s.R * (0.6 + t * 1.4);
                     ctx.FillEllipse(new D2D1.Ellipse(new RawVector2((float)s.X, (float)s.Y), (float)r, (float)r), splashMist);
                 }
@@ -575,8 +595,8 @@ namespace RainEffect
                                  (float)Math.Max(0.7, s.R * 0.75));
                 }
             }
-            splashMist.Opacity = 0.32f;
-            splashDrop.Opacity = 0.46f;
+            splashMist.Opacity = 0.22f;
+            splashDrop.Opacity = 0.38f;
         }
 
         private void DrawDroplets(D2D1.DeviceContext ctx)
@@ -587,20 +607,20 @@ namespace RainEffect
                 double stretch = d.Falling ? 1.9 : 1.0 + Math.Min(0.5, d.VY / 260.0);
                 double rx = d.R;
                 double ry = d.R * (1.08 + 0.22 * stretch);
-                dropBody.Opacity = (float)Math.Min(0.34, 0.14 + d.R * 0.016);
+                dropBody.Opacity = (float)Math.Min(0.26, 0.10 + d.R * 0.012);
                 ctx.FillEllipse(new D2D1.Ellipse(new RawVector2((float)d.X, (float)d.Y), (float)rx, (float)ry), dropBody);
-                dropHi.Opacity = 0.42f;
+                dropHi.Opacity = 0.26f;
                 ctx.FillEllipse(new D2D1.Ellipse(new RawVector2((float)(d.X - rx * 0.32), (float)(d.Y - ry * 0.36)),
                     (float)Math.Max(0.4, rx * 0.34), (float)Math.Max(0.4, ry * 0.30)), dropHi);
                 if (d.R > 5.0)
                 {
-                    dropHi.Opacity = 0.18f;
+                    dropHi.Opacity = 0.10f;
                     ctx.FillEllipse(new D2D1.Ellipse(new RawVector2((float)(d.X + rx * 0.28), (float)(d.Y + ry * 0.42)),
                         (float)Math.Max(0.3, rx * 0.22), (float)Math.Max(0.3, ry * 0.18)), dropHi);
                 }
             }
-            dropBody.Opacity = 0.22f;
-            dropHi.Opacity = 0.5f;
+            dropBody.Opacity = 0.18f;
+            dropHi.Opacity = 0.30f;
         }
 
         private void DrawWindows(D2D1.DeviceContext ctx)
@@ -753,7 +773,7 @@ namespace RainEffect
             if (deepStops != null) deepStops.Dispose();
             D2D1.SolidColorBrush[] all = new D2D1.SolidColorBrush[]
             {
-                rainFar, rainMid, rainNear, rainHead, dropBody, dropHi, filmBody, filmLine,
+                rainFar, rainMid, rainNear, rainHead, dropBody, dropHi, rippleDark, filmBody, filmLine,
                 runnerBody, runnerHi, splashMist, splashDrop, surfaceLine, surfaceFoam,
                 rippleBrush, glintBrush, flashBrush, boltBrush, reflectBrush
             };

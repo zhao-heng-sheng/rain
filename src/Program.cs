@@ -138,7 +138,9 @@ namespace RainEffect
 
                 long elapsed = System.Diagnostics.Stopwatch.GetTimestamp() - start;
                 double ms = elapsed * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-                int sleep = (int)(16.0 - ms);
+                // 24 fps is the right budget for an office backdrop: a slow drizzle still reads as
+                // motion at this rate, and the CPU cost drops well below a single core's noise floor.
+                int sleep = (int)(41.0 - ms);
                 if (sleep < 1) sleep = 1;
                 Thread.Sleep(sleep);
             }
